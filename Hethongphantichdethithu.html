@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Phân Tích Điểm Thi Thử Tốt Nghiệp THPT</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Thư viện đọc Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- Thư viện vẽ biểu đồ -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Icon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; }
+        .print-only { display: none; }
+        @media print {
+            body { background-color: white; }
+            .no-print { display: none !important; }
+            .print-only { display: block; }
+            .shadow-lg { box-shadow: none !important; }
+            canvas { max-width: 100% !important; height: auto !important; }
+            /* Buộc in màu nền cho các ô bảng và badge */
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+        .report-content p { margin-bottom: 0.75rem; line-height: 1.6; }
+        .report-content strong { color: #1e40af; }
+    </style>
+</head>
+<body class="text-gray-800 relative flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-blue-800 text-white shadow-md p-4 no-print shrink-0">
+        <div class="container mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <i class="fas fa-chart-line text-2xl"></i>
+                <div>
+                    <h1 class="text-xl font-bold">HỆ THỐNG PHÂN TÍCH ĐIỂM THI THỬ</h1>
+                    <p class="text-xs text-blue-200">Dành cho Ban Giám Hiệu & Tổ Chuyên Môn</p>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button id="btnOpenGuideModal" class="bg-blue-700 hover:bg-blue-600 px-4 py-2 rounded text-sm font-medium transition flex items-center gap-2 border border-blue-500">
+                    <i class="fas fa-question-circle"></i> Hướng dẫn
+                </button>
+                <button id="btnOpenPrintModal" class="bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded text-sm font-medium transition flex items-center gap-2 border border-blue-400 hidden">
+                    <i class="fas fa-file-pdf"></i> Xuất Báo Cáo (PDF)
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="container mx-auto p-4 space-y-6 mt-4 flex-grow">
+
+        <!-- Thêm hộp thoại báo lỗi -->
+        <div id="errorBox" class="hidden bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded shadow-sm no-print">
+            <p class="font-bold"><i class="fas fa-exclamation-triangle mr-2"></i>Có lỗi xảy ra khi đọc dữ liệu!</p>
+            <p id="errorText" class="text-sm mt-1"></p>
+            <p class="text-xs mt-2 italic text-red-600">Gợi ý: Đảm bảo file Excel có chứa cột "Lớp" và tên các môn học (Toán, Văn...).</p>
+        </div>
+        
+        <!-- Section 1: Upload & Settings (No Print) -->
+        <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 no-print">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <!-- Upload Box -->
+                <div class="col-span-1">
+                    <h2 class="text-lg font-semibold mb-4 text-gray-700 border-b pb-2"><i class="fas fa-file-excel text-green-600 mr-2"></i>Tải Dữ Liệu Lên</h2>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:bg-gray-50 transition cursor-pointer relative" id="dropZone">
+                        <input type="file" id="excelFile" accept=".xlsx, .xls" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                        <i class="fas fa-cloud-upload-alt text-4xl text-gray-400 mb-2"></i>
+                        <p class="text-sm text-gray-600 font-medium">Kéo thả hoặc Click để chọn file Excel</p>
+                        <p id="fileNameDisplay" class="text-sm font-semibold text-blue-600 mt-3 hidden"></p>
+                    </div>
+                </div>
+
+                <!-- Settings Box -->
+                <div class="col-span-1 md:col-span-2">
+                    <h2 class="text-lg font-semibold mb-4 text-gray-700 border-b pb-2"><i class="fas fa-sliders-h text-blue-600 mr-2"></i>Cài đặt thông số báo cáo</h2>
+                    
+                    <!-- Thông tin trường & đợt thi -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200">
+                        <div>
+                            <label class="text-xs font-semibold text-gray-600 mb-1 block">Tên trường (Tổ chức thi):</label>
+                            <input type="text" id="schoolNameInput" placeholder="VD: THPT Mường Ảng" class="w-full px-3 py-1.5 border border-gray-300 rounded text-sm focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="text-xs font-semibold text-gray-600 mb-1 block">Tên đợt thi thử:</label>
+                            <input type="text" id="examBatchInput" placeholder="VD: Lần III - Năm 2025-2026" class="w-full px-3 py-1.5 border border-gray-300 rounded text-sm focus:ring-blue-500 focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <!-- Điểm tỉnh -->
+                    <label class="text-xs font-semibold text-gray-600 mb-2 block">Điểm Trung bình Tỉnh (Dự kiến / Tham chiếu):</label>
+                    <div class="grid grid-cols-3 md:grid-cols-5 gap-3 mb-4" id="provincialSettings">
+                        <!-- Inputs will be generated here -->
+                    </div>
+                    
+                    <!-- Cài đặt số tuần ôn tập -->
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex items-center gap-3 bg-blue-50 p-2 rounded-lg border border-blue-100 flex-1">
+                            <label class="text-sm font-semibold text-blue-800"><i class="fas fa-calendar-week mr-2"></i>Số tuần ôn tập còn lại:</label>
+                            <input type="number" id="reviewWeeks" value="3" min="1" max="30" class="w-16 px-2 py-1 border border-blue-300 rounded font-bold text-blue-700 focus:ring-blue-500 text-center shadow-inner">
+                        </div>
+
+                        <button id="processBtn" class="bg-green-600 hover:bg-green-700 text-white px-6 py-2 rounded font-medium transition shadow flex items-center gap-2 opacity-50 cursor-not-allowed" disabled>
+                            <i class="fas fa-cogs"></i> Xử lý Dữ liệu
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2: Dashboard & Report (Hidden initially) -->
+        <div id="resultsArea" class="hidden space-y-6">
+            
+            <!-- Print Header -->
+            <div class="print-only text-center mb-8">
+                <h2 class="text-xl font-bold uppercase">Sở Giáo Dục & Đào Tạo</h2>
+                <h2 class="text-xl font-bold uppercase underline mb-4" id="printSchoolName">TRƯỜNG THPT .........................</h2>
+                <h1 class="text-2xl font-bold mt-6 uppercase" id="printExamBatch">BÁO CÁO PHÂN TÍCH CHẤT LƯỢNG THI THỬ</h1>
+                <p class="text-lg font-semibold text-blue-800 mt-2 hidden" id="printContextFilter"></p>
+                <p class="italic text-gray-600 mt-2" id="printDate"></p>
+            </div>
+
+            <!-- Stats Overview -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="statsOverview">
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-blue-500">
+                    <p class="text-sm text-gray-500" id="lblStat1">Tổng số học sinh</p>
+                    <p class="text-2xl font-bold text-gray-800" id="statTotal">-</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-green-500">
+                    <p class="text-sm text-gray-500" id="lblStat2">Số lớp tham gia</p>
+                    <p class="text-2xl font-bold text-gray-800" id="statClasses">-</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-yellow-500">
+                    <p class="text-sm text-gray-500">Môn điểm TB cao nhất</p>
+                    <p class="text-lg font-bold text-gray-800" id="statBestSubject">-</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-red-500">
+                    <p class="text-sm text-gray-500">Môn điểm TB thấp nhất</p>
+                    <p class="text-lg font-bold text-gray-800" id="statWorstSubject">-</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Chart -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+                    <div class="flex justify-between items-center mb-4 no-print">
+                        <h3 class="text-lg font-semibold text-gray-700 text-center" id="chartTitle">Biểu đồ Phân tích Điểm</h3>
+                        <select id="chartViewSelector" class="text-sm border border-gray-300 rounded px-2 py-1 focus:ring-blue-500 font-medium text-blue-700 bg-blue-50">
+                            <option value="all">So sánh Toàn trường</option>
+                            <optgroup label="Theo Lớp" id="optGroupClass"></optgroup>
+                            <optgroup label="Theo Môn Học" id="optGroupSubject"></optgroup>
+                        </select>
+                    </div>
+                    <div class="relative h-72">
+                        <canvas id="comparisonChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Generated Report Text -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200" id="reportTextContainer">
+                    <h3 class="text-lg font-semibold mb-4 text-gray-800 border-b pb-2"><i class="fas fa-file-signature text-blue-600 mr-2"></i>Nhận Xét & Đánh Giá</h3>
+                    <div id="generatedReport" class="report-content text-gray-700 text-sm overflow-y-auto pr-2" style="max-height: 20rem;">
+                        <!-- Report content goes here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chiến lược linh hoạt theo số tuần -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-purple-500 mt-6 print-only md:!block" id="strategyContainer">
+                <h3 class="text-lg font-semibold text-purple-800 mb-3"><i class="fas fa-bullseye mr-2"></i>Mục tiêu & Giải pháp (Giai đoạn nước rút <span id="displayWeeks" class="font-bold underline text-xl">3</span> tuần)</h3>
+                <div id="dynamicStrategy">
+                    <!-- Chiến lược sinh tự động -->
+                </div>
+            </div>
+
+            <!-- Phân loại học sinh -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6 no-print" id="studentListsContainer">
+                <div class="bg-red-50 p-4 rounded-xl border border-red-200">
+                    <h3 class="font-bold text-red-700 mb-3 flex justify-between items-center border-b border-red-200 pb-2">Nguy cơ trượt <br><span class="text-xs font-normal text-red-500">(Liệt hoặc ĐXTN < 5)</span> <span id="countAtRisk" class="bg-red-200 px-3 rounded-full text-sm py-1 font-bold">0</span></h3>
+                    <div class="max-h-60 overflow-y-auto text-sm pr-1 print:max-h-none print:overflow-visible">
+                        <ul id="listAtRisk" class="space-y-2 text-red-900"></ul>
+                    </div>
+                </div>
+                <div class="bg-yellow-50 p-4 rounded-xl border border-yellow-200">
+                    <h3 class="font-bold text-yellow-700 mb-3 flex justify-between items-center border-b border-yellow-200 pb-2">Tiệm cận trượt <br><span class="text-xs font-normal text-yellow-600">(ĐXTN: 5.0 - 5.5)</span> <span id="countBorderline" class="bg-yellow-200 px-3 rounded-full text-sm py-1 font-bold">0</span></h3>
+                    <div class="max-h-60 overflow-y-auto text-sm pr-1 print:max-h-none print:overflow-visible">
+                        <ul id="listBorderline" class="space-y-2 text-yellow-900"></ul>
+                    </div>
+                </div>
+                <div class="bg-green-50 p-4 rounded-xl border border-green-200">
+                    <h3 class="font-bold text-green-700 mb-3 flex justify-between items-center border-b border-green-200 pb-2">Khả năng bứt phá <br><span class="text-xs font-normal text-green-600">(Top 3 môn >= 21đ)</span> <span id="countHighPotential" class="bg-green-200 px-3 rounded-full text-sm py-1 font-bold">0</span></h3>
+                    <div class="max-h-60 overflow-y-auto text-sm pr-1 print:max-h-none print:overflow-visible">
+                        <ul id="listHighPotential" class="space-y-2 text-green-900"></ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Table -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" id="tableContainer">
+                <div class="p-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center flex-wrap gap-2 no-print">
+                    <h3 class="text-lg font-semibold text-gray-700">Bảng chi tiết Điểm Thực Tế & Mục Tiêu Giao Khoán</h3>
+                    <span class="text-xs bg-blue-100 text-blue-800 px-3 py-1 rounded-full border border-blue-200">
+                        <i class="fas fa-info-circle mr-1"></i> Điểm MT được tính (+) dựa trên quỹ thời gian
+                    </span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left text-gray-600 border-collapse" id="detailTable">
+                        <thead class="text-xs text-gray-700 uppercase bg-gray-100" id="tableHead">
+                            <!-- Headers injected by JS -->
+                        </thead>
+                        <tbody id="tableBody">
+                            <!-- Data injected by JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bản quyền / Footer -->
+    <footer class="bg-gray-100 py-6 border-t border-gray-300 mt-auto no-print shrink-0">
+        <div class="container mx-auto text-center">
+            <p class="text-sm text-gray-600 font-medium">
+                Phiên bản Quản lý Chuyên môn &copy; 2026. Bản quyền phát triển bởi <span class="font-bold text-blue-800">EdulabAI_Mường Ảng_0989550411</span>.
+            </p>
+            <p class="text-xs text-gray-400 mt-1">Nền tảng phân tích thông minh - Hỗ trợ Quyết định Giáo dục</p>
+        </div>
+    </footer>
+
+    <!-- Hộp thoại Hướng dẫn sử dụng -->
+    <div id="guideModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center no-print backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden transform transition-all mx-4">
+            <div class="bg-blue-800 p-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg"><i class="fas fa-info-circle mr-2"></i>Hướng Dẫn Sử Dụng</h3>
+                <button onclick="closeGuideModal()" class="text-white hover:text-blue-200 focus:outline-none"><i class="fas fa-times text-xl"></i></button>
+            </div>
+            <div class="p-6 space-y-5 max-h-[75vh] overflow-y-auto text-sm text-gray-700">
+                <div>
+                    <h4 class="font-bold text-blue-700 text-base border-b pb-1 mb-2">Bước 1: Chuẩn bị & Tải dữ liệu</h4>
+                    <p class="mb-1"><i class="fas fa-check text-green-600 mr-1"></i> File Excel đầu vào cần có cột "Lớp" và các cột điểm môn học (Toán, Văn, NN...).</p>
+                    <p class="mb-1"><i class="fas fa-check text-green-600 mr-1"></i> Không cần xóa các dòng tiêu đề dư thừa bên trên, hệ thống sử dụng thuật toán thông minh để tự động nhận diện cấu trúc điểm chuẩn xác nhất.</p>
+                    <p><i class="fas fa-check text-green-600 mr-1"></i> Kéo thả hoặc click vào khung "Tải Dữ Liệu Lên" để đưa file vào hệ thống.</p>
+                </div>
+                
+                <div>
+                    <h4 class="font-bold text-blue-700 text-base border-b pb-1 mb-2">Bước 2: Cài đặt thông số quy chiếu</h4>
+                    <p class="mb-1"><i class="fas fa-check text-green-600 mr-1"></i> Nhập <strong>Tên trường</strong> và <strong>Tên đợt thi</strong> để cá nhân hóa báo cáo khi in.</p>
+                    <p class="mb-1"><i class="fas fa-check text-green-600 mr-1"></i> Điều chỉnh <strong>Điểm Trung bình Tỉnh</strong> của từng môn để làm hệ quy chiếu (mốc so sánh).</p>
+                    <p class="mb-1"><i class="fas fa-check text-green-600 mr-1"></i> Nhập <strong>Số tuần ôn tập còn lại</strong> (Hệ thống sẽ dựa vào số tuần này để AI tự động tính toán mục tiêu giao khoán và phương pháp dạy học khả thi nhất).</p>
+                    <p><i class="fas fa-check text-green-600 mr-1"></i> Nhấn nút <span class="bg-green-600 text-white px-2 py-0.5 rounded text-xs font-bold">Xử lý Dữ liệu</span>.</p>
+                </div>
+
+                <div>
+                    <h4 class="font-bold text-blue-700 text-base border-b pb-1 mb-2">Bước 3: Phân tích & Xuất Báo cáo PDF</h4>
+                    <p class="mb-1"><i class="fas fa-check text-green-600 mr-1"></i> Sử dụng menu tùy chọn thả xuống ở ngay trên phần Biểu đồ để xem đánh giá dành riêng cho <strong>Từng Lớp</strong> hoặc riêng <strong>Từng Môn</strong>.</p>
+                    <p><i class="fas fa-check text-green-600 mr-1"></i> Để in hoặc lưu thành file PDF gửi cho giáo viên, bấm vào nút <span class="bg-blue-600 text-white px-2 py-0.5 rounded text-xs font-bold"><i class="fas fa-file-pdf"></i> Xuất Báo Cáo (PDF)</span> ở góc trên cùng bên phải màn hình. Tại đây, bạn có thể dễ dàng chọn lọc xuất báo cáo chuyên biệt cho một lớp hoặc một bộ môn cụ thể.</p>
+                </div>
+            </div>
+            <div class="bg-gray-50 p-4 flex justify-end border-t border-gray-200">
+                <button onclick="closeGuideModal()" class="px-6 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition text-sm font-medium">Đã hiểu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hộp thoại In PDF -->
+    <div id="printConfigModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center no-print backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all mx-4">
+            <div class="bg-blue-600 p-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg"><i class="fas fa-print mr-2"></i>Tùy Chọn Xuất Báo Cáo PDF</h3>
+                <button onclick="closePrintModal()" class="text-white hover:text-gray-200 focus:outline-none"><i class="fas fa-times text-xl"></i></button>
+            </div>
+            <div class="p-6 space-y-4">
+                <p class="text-sm text-gray-600 mb-2">Vui lòng chọn đối tượng cần trích xuất báo cáo. Hệ thống sẽ tự động căn chỉnh dữ liệu tương ứng.</p>
+                
+                <label class="flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-50 transition print-radio-container">
+                    <input type="radio" name="printMode" value="all" checked class="w-4 h-4 text-blue-600">
+                    <span class="font-medium text-gray-800">Báo cáo Tổng hợp Toàn trường</span>
+                </label>
+                
+                <div class="p-3 border rounded-lg hover:bg-gray-50 transition print-radio-container">
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        <input type="radio" name="printMode" value="class" class="w-4 h-4 text-blue-600">
+                        <span class="font-medium text-gray-800">Báo cáo riêng theo Lớp</span>
+                    </label>
+                    <select id="printClassSelect" class="mt-2 w-full px-3 py-2 border rounded text-sm disabled:opacity-50" disabled></select>
+                </div>
+
+                <div class="p-3 border rounded-lg hover:bg-gray-50 transition print-radio-container">
+                    <label class="flex items-center gap-3 cursor-pointer">
+                        <input type="radio" name="printMode" value="subject" class="w-4 h-4 text-blue-600">
+                        <span class="font-medium text-gray-800">Báo cáo riêng theo Môn học</span>
+                    </label>
+                    <select id="printSubjectSelect" class="mt-2 w-full px-3 py-2 border rounded text-sm disabled:opacity-50" disabled></select>
+                </div>
+            </div>
+            <div class="bg-gray-50 p-4 flex justify-end gap-3 border-t">
+                <button onclick="closePrintModal()" class="px-4 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-100 transition text-sm font-medium">Hủy</button>
+                <button onclick="executePrint()" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition text-sm font-medium flex items-center gap-2">
+                    <i class="fas fa-file-pdf"></i> Chuyển sang PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const subjects = ['Toán', 'Văn', 'NN', 'Lí', 'Hóa', 'Sinh', 'Sử', 'Địa', 'GDCD'];
+        
+        let parsedStudents = [];
+        let schoolAverages = {};
+        let classAverages = {};
+        let chartInstance = null;
+        let studentLists = { atRisk: [], borderline: [], highPotential: [] };
+
+        let defaultProvincialAvgs = {
+            'Toán': 6.2, 'Văn': 6.5, 'NN': 5.5, 
+            'Lí': 6.0, 'Hóa': 6.1, 'Sinh': 5.8, 
+            'Sử': 6.3, 'Địa': 6.7, 'GDCD': 7.8
+        };
+
+        // Event Listeners khởi tạo
+        document.addEventListener('DOMContentLoaded', () => {
+            initSettingsUI();
+            
+            const fileInput = document.getElementById('excelFile');
+            const processBtn = document.getElementById('processBtn');
+            const dropZone = document.getElementById('dropZone');
+
+            // Kéo thả file
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => { dropZone.addEventListener(eventName, e => { e.preventDefault(); e.stopPropagation(); }); });
+            ['dragenter', 'dragover'].forEach(eventName => dropZone.addEventListener(eventName, () => dropZone.classList.add('bg-blue-50', 'border-blue-400')));
+            ['dragleave', 'drop'].forEach(eventName => dropZone.addEventListener(eventName, () => dropZone.classList.remove('bg-blue-50', 'border-blue-400')));
+
+            dropZone.addEventListener('drop', (e) => {
+                if(e.dataTransfer.files.length) { fileInput.files = e.dataTransfer.files; handleFileSelection(fileInput.files[0]); }
+            });
+
+            fileInput.addEventListener('change', (e) => {
+                if(e.target.files.length) handleFileSelection(e.target.files[0]);
+            });
+
+            function handleFileSelection(file) {
+                document.getElementById('fileNameDisplay').textContent = `Đã chọn: ${file.name}`;
+                document.getElementById('fileNameDisplay').classList.remove('hidden');
+                processBtn.disabled = false;
+                processBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+
+            document.getElementById('reviewWeeks').addEventListener('change', () => { if (parsedStudents.length > 0) renderDashboard(); });
+            processBtn.addEventListener('click', processExcelData);
+            document.getElementById('btnOpenPrintModal').addEventListener('click', openPrintModal);
+            
+            // Mở modal Hướng dẫn sử dụng
+            document.getElementById('btnOpenGuideModal').addEventListener('click', openGuideModal);
+
+            // Cập nhật tiêu đề in ngay khi gõ
+            document.getElementById('schoolNameInput').addEventListener('input', (e) => {
+                document.getElementById('printSchoolName').textContent = (e.target.value ? "TRƯỜNG " + e.target.value : "TRƯỜNG THPT .........................").toUpperCase();
+            });
+            document.getElementById('examBatchInput').addEventListener('input', (e) => {
+                document.getElementById('printExamBatch').textContent = (e.target.value ? "BÁO CÁO PHÂN TÍCH ĐIỂM THI THỬ - " + e.target.value : "BÁO CÁO PHÂN TÍCH CHẤT LƯỢNG THI THỬ").toUpperCase();
+            });
+
+            // Logic hộp thoại In
+            document.querySelectorAll('input[name="printMode"]').forEach(radio => {
+                radio.addEventListener('change', (e) => {
+                    document.getElementById('printClassSelect').disabled = e.target.value !== 'class';
+                    document.getElementById('printSubjectSelect').disabled = e.target.value !== 'subject';
+                });
+            });
+        });
+
+        function initSettingsUI() {
+            const container = document.getElementById('provincialSettings');
+            subjects.forEach(sub => {
+                container.innerHTML += `
+                    <div><label class="block text-xs font-medium text-gray-500 mb-1">${sub}</label>
+                    <input type="number" step="0.1" id="prov_${sub}" value="${defaultProvincialAvgs[sub]}" class="w-full px-2 py-1 border border-gray-300 rounded text-sm focus:ring-blue-500"></div>`;
+            });
+        }
+
+        // --- CORE LOGIC ĐỌC EXCEL ---
+        function processExcelData() {
+            const file = document.getElementById('excelFile').files[0];
+            if (!file) return;
+
+            const processBtn = document.getElementById('processBtn');
+            processBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang xử lý...';
+            processBtn.disabled = true;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    document.getElementById('errorBox').classList.add('hidden');
+                    const workbook = XLSX.read(new Uint8Array(e.target.result), {type: 'array'});
+                    const rawData = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1, defval: null});
+                    
+                    parseRawData(rawData);
+                    analyzeData();
+                    renderDashboard();
+                    
+                    document.getElementById('resultsArea').classList.remove('hidden');
+                    document.getElementById('btnOpenPrintModal').classList.remove('hidden');
+                    
+                } catch (error) {
+                    console.error(error);
+                    document.getElementById('errorText').textContent = error.message;
+                    document.getElementById('errorBox').classList.remove('hidden');
+                } finally {
+                    processBtn.innerHTML = '<i class="fas fa-cogs"></i> Cập nhật Phân tích';
+                    processBtn.disabled = false;
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function parseRawData(rawData) {
+            parsedStudents = [];
+            const keywordMap = {
+                'HoDem': /họ.*đệm|họ.*tên/i, 'Ten': /^tên$/i, 'Lớp': /lớp/i,
+                'Toán': /toán/i, 'Văn': /văn|ngữ văn/i, 'NN': /nn|ngoại ngữ|tiếng anh/i,
+                'Lí': /lí|lý|vật lí/i, 'Hóa': /hóa/i, 'Sinh': /sinh/i,
+                'Sử': /sử|lịch sử/i, 'Địa': /địa/i, 'GDCD': /gdc|gdcd|giáo dục công dân/i,
+                'DXTN': /xét tốt nghiệp/i
+            };
+
+            let maxMatches = 0, headerRowIndex = -1, colMap = {};
+            for (let i = 0; i < Math.min(30, rawData.length); i++) {
+                let searchArea = rawData.slice(Math.max(0, i-1), i+3);
+                let tempColMap = {}, matchCount = 0;
+
+                for (let colIdx = 0; colIdx < 50; colIdx++) {
+                    let cellText = searchArea.map(r => r && r[colIdx] != null ? String(r[colIdx]) : "").join(" ");
+                    for (let key in keywordMap) {
+                        if (!tempColMap[key] && keywordMap[key].test(cellText)) {
+                            tempColMap[key] = colIdx; matchCount++;
+                        }
+                    }
+                }
+                if (matchCount > maxMatches) { maxMatches = matchCount; headerRowIndex = i; colMap = tempColMap; }
+            }
+
+            if (maxMatches < 4 || !colMap['Lớp']) throw new Error("Không nhận diện được cấu trúc bảng (Cần ít nhất cột Lớp và tên môn học).");
+
+            for (let i = headerRowIndex + 1; i < rawData.length; i++) {
+                const row = rawData[i];
+                if (!row || !row[colMap['Lớp']]) continue;
+                
+                const lop = String(row[colMap['Lớp']]).trim();
+                if (!lop) continue;
+
+                let fullName = (colMap['HoDem'] != null ? (row[colMap['HoDem']]||"") : "") + " " + (colMap['Ten'] != null ? (row[colMap['Ten']]||"") : "");
+                fullName = fullName.trim() || "Không tên";
+
+                let dxtnText = colMap['DXTN'] != null ? row[colMap['DXTN']] : null;
+                let dxtn = dxtnText != null ? parseFloat(String(dxtnText).replace(',', '.')) : null;
+
+                let student = { lop, fullName, dxtn: isNaN(dxtn) ? null : dxtn };
+                let hasScore = false;
+
+                subjects.forEach(sub => {
+                    let scoreText = colMap[sub] != null ? row[colMap[sub]] : null;
+                    if (scoreText != null && scoreText !== '') {
+                        let score = parseFloat(String(scoreText).replace(',', '.'));
+                        student[sub] = isNaN(score) ? null : score;
+                        if(!isNaN(score)) hasScore = true;
+                    } else {
+                        student[sub] = null;
+                    }
+                });
+                if (hasScore) parsedStudents.push(student);
+            }
+        }
+
+        function analyzeData() {
+            schoolAverages = {}; classAverages = {}; studentLists = { atRisk: [], borderline: [], highPotential: [] };
+            let schoolTotals = {};
+            subjects.forEach(sub => schoolTotals[sub] = { sum: 0, count: 0 });
+
+            parsedStudents.forEach(st => {
+                if (!classAverages[st.lop]) {
+                    classAverages[st.lop] = {};
+                    subjects.forEach(sub => classAverages[st.lop][sub] = { sum: 0, count: 0 });
+                }
+
+                let isLiet = false, scores = [];
+                subjects.forEach(sub => {
+                    if (st[sub] !== null) {
+                        schoolTotals[sub].sum += st[sub]; schoolTotals[sub].count++;
+                        classAverages[st.lop][sub].sum += st[sub]; classAverages[st.lop][sub].count++;
+                        if (st[sub] <= 1.0) isLiet = true;
+                        scores.push(st[sub]);
+                    }
+                });
+
+                scores.sort((a,b) => b-a);
+                st.top3Sum = scores.length >= 3 ? scores[0]+scores[1]+scores[2] : scores.reduce((a,b)=>a+b,0);
+                
+                let dxtn = st.dxtn;
+                if (isLiet || (dxtn !== null && dxtn < 5.0) || (dxtn === null && scores.length > 0 && (scores.reduce((a,b)=>a+b,0)/scores.length) < 4.0)) {
+                    studentLists.atRisk.push(st);
+                } else if (dxtn !== null && dxtn >= 5.0 && dxtn < 5.5) {
+                    studentLists.borderline.push(st);
+                } else if (st.top3Sum >= 21) {
+                    studentLists.highPotential.push(st);
+                }
+            });
+
+            subjects.forEach(sub => schoolAverages[sub] = schoolTotals[sub].count > 0 ? +(schoolTotals[sub].sum/schoolTotals[sub].count).toFixed(2) : null);
+            for (let lop in classAverages) {
+                subjects.forEach(sub => classAverages[lop][sub] = classAverages[lop][sub].count > 0 ? +(classAverages[lop][sub].sum/classAverages[lop][sub].count).toFixed(2) : null);
+            }
+        }
+
+        // --- RENDER GIAO DIỆN CHÍNH ---
+        function renderDashboard(filterMode = 'all', filterValue = '') {
+            let provAvgs = {};
+            subjects.forEach(sub => provAvgs[sub] = parseFloat(document.getElementById(`prov_${sub}`).value) || 0);
+
+            // Populate Dropdowns in Modal & Main UI
+            let classNames = Object.keys(classAverages).sort();
+            
+            if(filterMode === 'all') {
+                const grpClass = document.getElementById('optGroupClass');
+                const grpSubj = document.getElementById('optGroupSubject');
+                const pClass = document.getElementById('printClassSelect');
+                const pSubj = document.getElementById('printSubjectSelect');
+                
+                grpClass.innerHTML = ''; pClass.innerHTML = '';
+                classNames.forEach(c => {
+                    grpClass.innerHTML += `<option value="class_${c}">So sánh Lớp ${c}</option>`;
+                    pClass.innerHTML += `<option value="${c}">Lớp ${c}</option>`;
+                });
+                
+                grpSubj.innerHTML = ''; pSubj.innerHTML = '';
+                subjects.forEach(s => {
+                    grpSubj.innerHTML += `<option value="subj_${s}">Phân tích Môn ${s}</option>`;
+                    pSubj.innerHTML += `<option value="${s}">Môn ${s}</option>`;
+                });
+            }
+
+            // Stats
+            let filteredStudents = filterMode === 'class' ? parsedStudents.filter(s => s.lop === filterValue) : parsedStudents;
+            document.getElementById('statTotal').textContent = filteredStudents.length;
+            document.getElementById('lblStat1').textContent = filterMode === 'class' ? `Sĩ số lớp ${filterValue}` : 'Tổng số học sinh';
+            
+            document.getElementById('statClasses').textContent = filterMode === 'class' ? '1' : classNames.length;
+            document.getElementById('lblStat2').textContent = filterMode === 'class' ? 'Số lớp' : 'Số lớp tham gia';
+
+            let bestSub = '', worstSub = '', max = -1, min = 11;
+            let refAvgs = filterMode === 'class' ? classAverages[filterValue] : schoolAverages;
+            subjects.forEach(sub => {
+                if (refAvgs[sub] !== null) {
+                    if (refAvgs[sub] > max) { max = refAvgs[sub]; bestSub = sub; }
+                    if (refAvgs[sub] < min) { min = refAvgs[sub]; worstSub = sub; }
+                }
+            });
+            document.getElementById('statBestSubject').innerHTML = `${bestSub} <span class="text-sm font-normal">(${max > -1 ? max : '-'})</span>`;
+            document.getElementById('statWorstSubject').innerHTML = `${worstSub} <span class="text-sm font-normal">(${min < 11 ? min : '-'})</span>`;
+
+            // Core features
+            drawChart(provAvgs, filterMode, filterValue);
+            renderTable(filterMode, filterValue);
+            renderStudentLists(filterMode, filterValue);
+            
+            let weeks = parseInt(document.getElementById('reviewWeeks').value) || 3;
+            if(filterMode !== 'subject') {
+                generateStrategicGoals(weeks, provAvgs, filterMode, filterValue);
+                generateTextReport(provAvgs, refAvgs, bestSub, worstSub, max, min, filterMode, filterValue);
+                document.getElementById('strategyContainer').classList.remove('hidden');
+                document.getElementById('reportTextContainer').classList.remove('hidden');
+                document.getElementById('studentListsContainer').classList.remove('hidden');
+            } else {
+                // Nếu đang xem dạng môn học, ẩn các text report không liên quan
+                document.getElementById('strategyContainer').classList.add('hidden');
+                document.getElementById('reportTextContainer').classList.add('hidden');
+                document.getElementById('studentListsContainer').classList.add('hidden');
+            }
+        }
+
+        // Lắng nghe thay đổi view từ Dropdown trên giao diện
+        document.getElementById('chartViewSelector').addEventListener('change', (e) => {
+            let val = e.target.value;
+            if(val === 'all') renderDashboard('all', '');
+            else if(val.startsWith('class_')) renderDashboard('class', val.replace('class_', ''));
+            else if(val.startsWith('subj_')) renderDashboard('subject', val.replace('subj_', ''));
+        });
+
+        // --- DRAW CHART LẠI CHO LINH HOẠT ---
+        function drawChart(provAvgs, mode, value) {
+            const ctx = document.getElementById('comparisonChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+
+            let labels = [], datasets = [];
+
+            if (mode === 'subject') {
+                document.getElementById('chartTitle').textContent = `So sánh Điểm môn ${value} giữa các Lớp`;
+                labels = Object.keys(classAverages).sort();
+                let classScores = labels.map(l => classAverages[l][value] || 0);
+                let schoolLine = Array(labels.length).fill(schoolAverages[value] || 0);
+                let provLine = Array(labels.length).fill(provAvgs[value] || 0);
+
+                datasets = [
+                    { type: 'bar', label: `Điểm môn ${value}`, data: classScores, backgroundColor: 'rgba(59, 130, 246, 0.8)' },
+                    { type: 'line', label: 'TB Toàn Trường', data: schoolLine, borderColor: 'rgb(239, 68, 68)', borderDash: [5, 5], tension: 0, pointRadius: 0, borderWidth: 2 },
+                    { type: 'line', label: 'TB Tỉnh', data: provLine, borderColor: 'rgb(16, 185, 129)', borderDash: [5, 5], tension: 0, pointRadius: 0, borderWidth: 2 }
+                ];
+            } else {
+                labels = subjects;
+                document.getElementById('chartTitle').textContent = mode === 'class' ? `So sánh Điểm TB Lớp ${value} vs Trường vs Tỉnh` : 'So sánh Điểm TB Trường vs Tỉnh';
+                let primaryData = mode === 'class' ? subjects.map(s => classAverages[value][s] || 0) : subjects.map(s => schoolAverages[s] || 0);
+                let primaryLabel = mode === 'class' ? `Lớp ${value}` : 'TB Trường';
+                let primaryColor = mode === 'class' ? 'rgba(16, 185, 129, 0.8)' : 'rgba(59, 130, 246, 0.8)';
+                
+                datasets = [{ type: 'bar', label: primaryLabel, data: primaryData, backgroundColor: primaryColor }];
+                if (mode === 'class') {
+                    datasets.push({ type: 'bar', label: 'TB Trường', data: subjects.map(s => schoolAverages[s] || 0), backgroundColor: 'rgba(156, 163, 175, 0.5)' });
+                }
+                datasets.push({ type: 'line', label: 'TB Tỉnh', data: subjects.map(s => provAvgs[s]), borderColor: 'rgb(245, 158, 11)', tension: 0.1, backgroundColor: 'transparent' });
+            }
+
+            // Tắt animation khi chuẩn bị in
+            let animationOptions = document.body.classList.contains('preparing-print') ? false : true;
+
+            chartInstance = new Chart(ctx, {
+                data: { labels, datasets },
+                options: {
+                    responsive: true, maintainAspectRatio: false, animation: animationOptions,
+                    plugins: { legend: { position: 'top' }, tooltip: { mode: 'index', intersect: false } },
+                    scales: { y: { beginAtZero: true, max: 10 } }
+                }
+            });
+        }
+
+        // --- RENDER TABLE CHIA CỘT MỤC TIÊU ---
+        function renderTable(mode, value) {
+            const thead = document.getElementById('tableHead');
+            const tbody = document.getElementById('tableBody');
+            let weeks = parseInt(document.getElementById('reviewWeeks').value) || 3;
+            let boost = weeks <= 2 ? 0.25 : (weeks <= 5 ? 0.5 : 1.0);
+
+            let displaySubjects = mode === 'subject' ? [value] : subjects;
+            let displayClasses = mode === 'class' ? [value] : Object.keys(classAverages).sort();
+
+            let h1 = '<tr><th rowspan="2" class="px-4 py-2 border bg-gray-200 text-center">Lớp</th>';
+            let h2 = '<tr>';
+            displaySubjects.forEach(sub => {
+                h1 += `<th colspan="2" class="px-2 py-2 text-center border bg-gray-200">${sub}</th>`;
+                h2 += `<th class="px-2 py-1 text-center text-xs border bg-gray-50">Thực</th><th class="px-2 py-1 text-center text-xs border text-blue-700 bg-blue-100">MT (+${boost})</th>`;
+            });
+            thead.innerHTML = h1 + '</tr>' + h2 + '</tr>';
+            tbody.innerHTML = '';
+            
+            displayClasses.forEach(lop => {
+                let row = `<td class="px-4 py-2 font-medium border text-center">${lop}</td>`;
+                displaySubjects.forEach(sub => {
+                    let sc = classAverages[lop][sub];
+                    let t_sc = sc !== null ? Math.min(10, sc + boost).toFixed(2) : '-';
+                    row += `<td class="px-2 py-2 text-center border ${sc !== null && sc < 5 ? 'text-red-600 font-bold' : ''}">${sc !== null ? sc.toFixed(2) : '-'}</td>`;
+                    row += `<td class="px-2 py-2 text-center border font-bold text-blue-700 bg-blue-50/50">${t_sc}</td>`;
+                });
+                tbody.innerHTML += `<tr>${row}</tr>`;
+            });
+
+            // Tổng trường
+            if (mode !== 'class') {
+                let fRow = `<td class="px-4 py-2 font-bold text-blue-900 bg-blue-100 border text-center">TB TRƯỜNG</td>`;
+                displaySubjects.forEach(sub => {
+                    let sc = schoolAverages[sub];
+                    let t_sc = sc !== null ? Math.min(10, sc + boost).toFixed(2) : '-';
+                    fRow += `<td class="px-2 py-2 text-center font-bold text-blue-900 bg-blue-100 border">${sc !== null ? sc.toFixed(2) : '-'}</td>`;
+                    fRow += `<td class="px-2 py-2 text-center font-bold text-blue-900 bg-blue-200 border">${t_sc}</td>`;
+                });
+                tbody.innerHTML += `<tr>${fRow}</tr>`;
+            }
+        }
+
+        function renderStudentLists(mode, value) {
+            let filteredAtRisk = mode === 'class' ? studentLists.atRisk.filter(s => s.lop === value) : studentLists.atRisk;
+            let filteredBorder = mode === 'class' ? studentLists.borderline.filter(s => s.lop === value) : studentLists.borderline;
+            let filteredHigh = mode === 'class' ? studentLists.highPotential.filter(s => s.lop === value) : studentLists.highPotential;
+
+            const render = (id, cId, list) => {
+                document.getElementById(cId).textContent = list.length;
+                let ul = document.getElementById(id); ul.innerHTML = '';
+                if(!list.length) { ul.innerHTML = '<li class="text-gray-500 italic">Không có.</li>'; return; }
+                list.forEach(st => {
+                    ul.innerHTML += `<li class="bg-white p-2 rounded shadow-sm border border-opacity-50 text-sm">
+                        <strong>${st.fullName}</strong> ${mode !== 'class' ? `- Lớp ${st.lop}` : ''}
+                        <div class="text-xs mt-1 opacity-80">${st.dxtn !== null ? `ĐXTN: <b>${st.dxtn}</b>` : ''} ${st.top3Sum ? `| Top3: <b>${st.top3Sum.toFixed(2)}</b>` : ''}</div>
+                    </li>`;
+                });
+            };
+            render('listAtRisk', 'countAtRisk', filteredAtRisk);
+            render('listBorderline', 'countBorderline', filteredBorder);
+            render('listHighPotential', 'countHighPotential', filteredHigh);
+        }
+
+        // --- BÁO CÁO TEXT ---
+        function generateTextReport(provAvgs, refAvgs, bestSub, worstSub, maxScore, minScore, mode, value) {
+            let html = `<p><strong>1. Đánh giá tổng quan:</strong></p>`;
+            let stCount = mode === 'class' ? parsedStudents.filter(s=>s.lop===value).length : parsedStudents.length;
+            let target = mode === 'class' ? `Tập thể lớp <strong>${value}</strong>` : `Kỳ thi thử`;
+            
+            html += `<p>${target} có <strong>${stCount}</strong> học sinh tham gia. Điểm trung bình cao nhất là môn <strong>${bestSub}</strong> (${maxScore}), thấp nhất là <strong>${worstSub}</strong> (${minScore}).</p>`;
+
+            let better = [], worse = [];
+            subjects.forEach(sub => {
+                if (refAvgs[sub] !== null) {
+                    if (refAvgs[sub] >= provAvgs[sub]) better.push(sub); else worse.push(sub);
+                }
+            });
+
+            html += `<p><strong>2. So sánh với Tỉnh:</strong></p>`;
+            if(better.length) html += `<p>- Các môn đạt/vượt tỉnh: <em>${better.join(', ')}</em>.</p>`;
+            if(worse.length) html += `<p>- Các môn dưới tỉnh cần đặc biệt chú ý: <em>${worse.join(', ')}</em>.</p>`;
+
+            document.getElementById('generatedReport').innerHTML = html;
+        }
+
+        function generateStrategicGoals(weeks, provAvgs, mode, value) {
+            let boost = weeks <= 2 ? "0.25 - 0.5" : (weeks <= 5 ? "0.5 - 1.0" : "1.0 - 1.5");
+            let html = `<div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm text-gray-700"><div><h4 class="font-bold border-b pb-1">Mục tiêu (Tăng ${boost}đ):</h4><ul class="list-disc pl-5 mt-2 space-y-1">`;
+            html += `<li>Bảo vệ tuyệt đối nhóm nguy cơ trượt, không để điểm liệt.</li><li>Chắt chiu điểm câu dễ, luyện phản xạ khoanh lụi thông minh nếu bí.</li></ul></div>`;
+            html += `<div><h4 class="font-bold border-b pb-1">Giải pháp thực thi:</h4><ul class="list-disc pl-5 mt-2 space-y-1">`;
+            html += weeks <= 2 ? `<li>Chỉ luyện đề, không nhồi kiến thức. Ổn định tâm lý học sinh.</li>` : `<li>Bóc tách nhóm yếu kém phụ đạo riêng. Rà soát lỗ hổng.</li>`;
+            html += `</ul></div></div>`;
+            document.getElementById('dynamicStrategy').innerHTML = html;
+        }
+
+
+        // --- LOGIC GIAO DIỆN PHỤ MẶC ĐỊNH (MODAL & IN) ---
+        function openGuideModal() { document.getElementById('guideModal').classList.remove('hidden'); }
+        function closeGuideModal() { document.getElementById('guideModal').classList.add('hidden'); }
+
+        function openPrintModal() { document.getElementById('printConfigModal').classList.remove('hidden'); }
+        function closePrintModal() { document.getElementById('printConfigModal').classList.add('hidden'); }
+
+        function executePrint() {
+            closePrintModal();
+            const mode = document.querySelector('input[name="printMode"]:checked').value;
+            let value = '';
+            let filterText = '';
+            
+            if (mode === 'class') {
+                value = document.getElementById('printClassSelect').value;
+                filterText = `BÁO CÁO DÀNH RIÊNG CHO LỚP: ${value}`;
+            } else if (mode === 'subject') {
+                value = document.getElementById('printSubjectSelect').value;
+                filterText = `BÁO CÁO CHUYÊN MÔN: MÔN ${value.toUpperCase()}`;
+            } else {
+                filterText = `BÁO CÁO TỔNG HỢP TOÀN TRƯỜNG`;
+            }
+
+            // Gắn nhãn
+            const ctxFilter = document.getElementById('printContextFilter');
+            ctxFilter.textContent = filterText;
+            ctxFilter.classList.remove('hidden');
+            document.getElementById('printDate').textContent = "Ngày xuất báo cáo: " + new Date().toLocaleDateString('vi-VN');
+
+            // Set class chuẩn bị in để Chart bỏ animation
+            document.body.classList.add('preparing-print');
+            
+            // Cập nhật view
+            renderDashboard(mode, value);
+
+            // Đợi chart vẽ xong (không animation) rồi gọi hộp thoại in
+            setTimeout(() => {
+                window.print();
+                
+                // Khôi phục lại trạng thái
+                setTimeout(() => {
+                    document.body.classList.remove('preparing-print');
+                    ctxFilter.classList.add('hidden');
+                    document.getElementById('chartViewSelector').value = 'all';
+                    renderDashboard('all', '');
+                }, 500);
+            }, 500);
+        }
+
+    </script>
+</body>
+</html>
